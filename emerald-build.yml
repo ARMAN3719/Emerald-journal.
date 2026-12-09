@@ -1,0 +1,49 @@
+
+name: EMERALD Native APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android Project
+        id: locate
+        run: |
+          echo "Searching for Android project..."
+
+          if [ -f "EMERALD-NATIVE/app/build.gradle" ] || [ -f "EMERALD-NATIVE/app/build.gradle.kts" ]; then
+            echo "project=EMERALD-NATIVE" >> $GITHUB_OUTPUT
+          elif [ -f "app/build.gradle" ] || [ -f "app/build.gradle.kts" ]; then
+            echo "project=." >> $GITHUB_OUTPUT
+          else
+            echo "Android project not found!"
+            find . -maxdepth 4 -name settings.gradle -o -name settings.gradle.kts
+            exit 1
+          fi
+
+      - name: Build APK
+        run: |
+          cd "${{ steps.locate.outputs.project }}"
+          gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMERALD-NATIVE-APK
+          path: ${{ steps.locate.outputs.project }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
