@@ -1,0 +1,41 @@
+
+name: Build EMERALD Native APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Extract Native Project
+        run: |
+          unzip -q EMERALD-NATIVE-STARTER-v0.2-MANUAL-RISK-PIE.zip -d .
+
+      - name: Build Android APK
+        working-directory: EMERALD-NATIVE
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMERALD-NATIVE-APK
+          path: EMERALD-NATIVE/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
