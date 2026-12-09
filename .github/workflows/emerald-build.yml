@@ -1,0 +1,102 @@
+
+name: EMERALD Native APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build EMERALD Android App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Locate Android Project
+        id: locate
+        shell: bash
+        run: |
+          echo "Searching for Android project..."
+
+          PROJECT=""
+
+          for DIR in "." "EMERALD-NATIVE" "EMERALD" "app"; do
+            if [ -f "$DIR/settings.gradle" ] || [ -f "$DIR/settings.gradle.kts" ]; then
+              PROJECT="$DIR"
+              break
+            fi
+          done
+
+          if [ -z "$PROJECT" ]; then
+            echo "Searching repository for settings.gradle..."
+            SETTINGS=$(find . -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+
+            if [ -n "$SETTINGS" ]; then
+              PROJECT=$(dirname "$SETTINGS")
+            fi
+          fi
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Android project not found!"
+            find . -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
+          echo "Android project found at: $PROJECT"
+          echo "project=$PROJECT" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Gradle
+        shell: bash
+        run: |
+          cd "${{ steps.locate.outputs.project }}"
+
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          cd "${{ steps.locate.outputs.project }}"
+          $GRADLE_CMD --no-daemon :app:assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          APK="${{ steps.locate.outputs.project }}/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK file was not generated!"
+            find "${{ steps.locate.outputs.project }}/app/build/outputs" -type f 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "APK successfully generated!"
+          ls -lh "$APK"
+
+      - name: Upload EMERALD APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMERALD-NATIVE-APK
+          path: ${{ steps.locate.outputs.project }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+          
